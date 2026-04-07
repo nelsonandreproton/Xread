@@ -41,6 +41,10 @@ tags: [{tags_yaml}]
 
 # {insight.title}
 
+## Tweet
+
+> {tweet.text}
+
 ## Takeaways
 
 {takeaways_md}
@@ -115,7 +119,7 @@ def write_to_vault(
     """Write note to reads/ folder and push to GitHub. Returns the note filename."""
     vault_path = vault_path or os.environ["OBSIDIAN_VAULT_PATH"]
     vault = Path(vault_path)
-    reads_dir = vault / "reads"
+    reads_dir = vault / "raw"
     reads_dir.mkdir(exist_ok=True)
 
     date_str = datetime.now(UTC).strftime("%Y-%m-%d")

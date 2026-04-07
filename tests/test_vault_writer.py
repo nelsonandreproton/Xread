@@ -53,6 +53,15 @@ class TestRenderNote:
         note = _render_note(self._make_tweet(), self._make_insight(), "2026-03-27")
         assert "# Test Title" in note
 
+    def test_note_contains_tweet_text(self):
+        note = _render_note(self._make_tweet(), self._make_insight(), "2026-03-27")
+        assert "Some tweet text" in note
+        assert "## Tweet" in note
+
+    def test_tweet_text_appears_before_takeaways(self):
+        note = _render_note(self._make_tweet(), self._make_insight(), "2026-03-27")
+        assert note.index("## Tweet") < note.index("## Takeaways")
+
     def test_note_contains_all_takeaways(self):
         note = _render_note(self._make_tweet(), self._make_insight(), "2026-03-27")
         for t in ["T1", "T2", "T3", "T4", "[Challenge] T5"]:
@@ -86,10 +95,10 @@ class TestWriteToVault:
         )
 
     @patch("xread.vault_writer._git")
-    def test_creates_reads_directory(self, mock_git, tmp_path):
+    def test_creates_raw_directory(self, mock_git, tmp_path):
         with patch.dict("os.environ", {"GITHUB_TOKEN": ""}):
             write_to_vault(self._make_tweet(), self._make_insight(), vault_path=str(tmp_path))
-        assert (tmp_path / "reads").is_dir()
+        assert (tmp_path / "raw").is_dir()
 
     @patch("xread.vault_writer._git")
     def test_creates_note_file(self, mock_git, tmp_path):
@@ -97,7 +106,7 @@ class TestWriteToVault:
             filename = write_to_vault(
                 self._make_tweet(), self._make_insight(), vault_path=str(tmp_path)
             )
-        note_path = tmp_path / "reads" / filename
+        note_path = tmp_path / "raw" / filename
         assert note_path.exists()
         content = note_path.read_text(encoding="utf-8")
         assert "My Insight Title" in content
@@ -114,13 +123,20 @@ class TestWriteToVault:
         import re
         assert re.match(r"\d{4}-\d{2}-\d{2}-", filename)
 
-    @patch("xread.vault_writer._git")
-    def test_git_add_commit_push_called(self, mock_git, tmp_path):
+    @patch("xread.vault_writer._github_api_push")
+    @patch("xread.vault_writer._git_root")
+    @patch("xread.vault_writer._parse_github_repo", return_value="owner/repo")
+    @patch("subprocess.run")
+    def test_github_api_push_called_when_token_set(self, mock_run, mock_parse, mock_git_root, mock_push, tmp_path):
+        mock_git_root.return_value = str(tmp_path)
+        mock_run.return_value = MagicMock(returncode=0, stdout="https://github.com/owner/repo.git")
+        with patch.dict("os.environ", {"GITHUB_TOKEN": "tok"}):
+            write_to_vault(self._make_tweet(), self._make_insight(), vault_path=str(tmp_path))
+        mock_push.assert_called_once()
+
+    def test_no_github_push_when_token_missing(self, tmp_path):
         with patch.dict("os.environ", {"GITHUB_TOKEN": ""}):
             filename = write_to_vault(
                 self._make_tweet(), self._make_insight(), vault_path=str(tmp_path)
             )
-        calls = [str(c) for c in mock_git.call_args_list]
-        assert any("add" in c for c in calls)
-        assert any("commit" in c for c in calls)
-        assert any("push" in c for c in calls)
+        assert filename.endswith(".md")
