@@ -26,10 +26,26 @@ def _slugify(title: str) -> str:
     return slug[:60]
 
 
+def _blockquote(text: str) -> str:
+    """Format text as a markdown blockquote, preserving newlines."""
+    return "> " + text.replace("\n", "\n> ")
+
+
 def _render_note(tweet: TweetData, insight: ReadInsight, date_str: str) -> str:
     """Render the markdown note content."""
     tags_yaml = ", ".join(f'"{t}"' for t in insight.tags)
     takeaways_md = "\n".join(f"{i + 1}. {t}" for i, t in enumerate(insight.takeaways))
+
+    if tweet.is_thread and len(tweet.thread_tweets) > 1:
+        n = len(tweet.thread_tweets)
+        tweet_section_header = f"## Thread ({n} tweets)"
+        tweet_section_body = "\n\n".join(
+            f"> **[{i + 1}/{n}]** {_blockquote(t)[2:]}"
+            for i, t in enumerate(tweet.thread_tweets)
+        )
+    else:
+        tweet_section_header = "## Tweet"
+        tweet_section_body = _blockquote(tweet.text)
 
     return f"""\
 ---
@@ -41,9 +57,9 @@ tags: [{tags_yaml}]
 
 # {insight.title}
 
-## Tweet
+{tweet_section_header}
 
-> {tweet.text}
+{tweet_section_body}
 
 ## Takeaways
 

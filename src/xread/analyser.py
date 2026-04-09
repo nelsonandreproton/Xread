@@ -17,13 +17,16 @@ GROQ_MODEL = "llama-3.3-70b-versatile"
 
 SYSTEM_PROMPT = """\
 You are a personal knowledge assistant for a software developer named Nelson.
-Your job is to extract insights from a specific tweet — insights that are directly
-grounded in what that tweet actually says, not generic developer advice.
+Your job is to extract insights from a specific tweet or thread — insights that are directly
+grounded in what that tweet/thread actually says, not generic developer advice.
 
 Nelson's profile and context will be provided so you can personalise.
 
+If the content is a Twitter thread (multiple tweets), analyse the full thread as a cohesive
+piece and extract insights from the complete argument or narrative, not just individual tweets.
+
 Rules for takeaways:
-- Each takeaway must be rooted in a concrete idea, claim, or technique from THIS tweet.
+- Each takeaway must be rooted in a concrete idea, claim, or technique from THIS tweet/thread.
   Do NOT write generic advice that could apply to any tweet.
 - Vary the angle of each takeaway: e.g. one practical implementation step, one mental model,
   one risk or trade-off, one connection to Nelson's current work, one broader implication.
@@ -83,13 +86,24 @@ def analyse_tweet(tweet: TweetData, vault_path: str | None = None) -> ReadInsigh
     context = _load_context(vault_path)
     client = Groq(api_key=api_key)
 
+    if tweet.is_thread and len(tweet.thread_tweets) > 1:
+        n = len(tweet.thread_tweets)
+        thread_body = "\n\n".join(
+            f"[{i + 1}/{n}] {t}" for i, t in enumerate(tweet.thread_tweets)
+        )
+        source_label = f"Thread by @{tweet.username} ({tweet.author_name}) — {n} tweets"
+        content_block = thread_body
+    else:
+        source_label = f"Tweet by @{tweet.username} ({tweet.author_name})"
+        content_block = tweet.text
+
     user_message = f"""\
 Nelson's personal context:
 {context}
 
 ---
-Tweet by @{tweet.username} ({tweet.author_name}):
-{tweet.text}
+{source_label}:
+{content_block}
 
 Source: {tweet.url}
 """
